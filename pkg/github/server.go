@@ -74,6 +74,7 @@ func NewServer(getClient GetClientFn, version string, readOnly bool, t translati
 	if !readOnly {
 		s.AddTool(CreateOrUpdateFile(getClient, t))
 		s.AddTool(CreateRepository(getClient, t))
+		s.AddTool(CreateRepositoryFromTemplate(getClient, t))
 		s.AddTool(ForkRepository(getClient, t))
 		s.AddTool(CreateBranch(getClient, t))
 		s.AddTool(PushFiles(getClient, t))
