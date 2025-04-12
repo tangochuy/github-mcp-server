@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/github/github-mcp-server/pkg/github"
 	iolog "github.com/github/github-mcp-server/pkg/log"
 	"github.com/github/github-mcp-server/pkg/translations"
@@ -113,34 +114,30 @@ func runStdioServer(cfg runConfig) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Create GH client
-	token := os.Getenv("GITHUB_PERSONAL_ACCESS_TOKEN")
-	if token == "" {
-		cfg.logger.Fatal("GITHUB_PERSONAL_ACCESS_TOKEN not set")
-	}
-	ghClient := gogithub.NewClient(nil).WithAuthToken(token)
-	ghClient.UserAgent = fmt.Sprintf("github-mcp-server/%s", version)
-
 	// Check GH_HOST env var first, then fall back to viper config
 	host := os.Getenv("GH_HOST")
 	if host == "" {
 		host = viper.GetString("gh-host")
 	}
 
-	if host != "" {
-		var err error
-		ghClient, err = ghClient.WithEnterpriseURLs(host, host)
-		if err != nil {
-			return fmt.Errorf("failed to create GitHub client with host: %w", err)
-		}
+	// Create GitHub API client
+	httpClient, err := api.NewHTTPClient(api.ClientOptions{
+		Host:      host,
+		AuthToken: os.Getenv("GITHUB_PERSONAL_ACCESS_TOKEN"),
+	})
+	if err != nil {
+		cfg.logger.Fatalf("failed to create HTTP client: %v", err)
 	}
-
-	t, dumpTranslations := translations.TranslationHelper()
+	ghClient := gogithub.NewClient(httpClient)
+	ghClient.UserAgent = fmt.Sprintf("github-mcp-server/%s", version)
 
 	getClient := func(_ context.Context) (*gogithub.Client, error) {
 		return ghClient, nil // closing over client
 	}
-	// Create
+
+	// Create MCP server
+	t, dumpTranslations := translations.TranslationHelper()
+
 	ghServer := github.NewServer(getClient, version, cfg.readOnly, t)
 	stdioServer := server.NewStdioServer(ghServer)
 
